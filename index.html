@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6fed">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Тренажёр руки">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Тренажёр руки: точки и прямые</title>
+<style>
+:root{--bg:#f6f4ef;--fg:#1f2328;--mut:#6b7280;--card:#ffffff;--line:#d9d5cb;--acc:#2f6fed;--ok:#1f9d55;--mid:#d98a00;--bad:#d64545;--ink:#1f2328;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181b;--fg:#ecebe6;--mut:#9aa0a8;--card:#22252a;--line:#34383f;--acc:#6b9bff;--ok:#43c37b;--mid:#f0a830;--bad:#f06a6a;--ink:#ecebe6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16181b;--fg:#ecebe6;--mut:#9aa0a8;--card:#22252a;--line:#34383f;--acc:#6b9bff;--ok:#43c37b;--mid:#f0a830;--bad:#f06a6a;--ink:#ecebe6;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0 auto 0 0;font-weight:650}
+.grp{display:flex;align-items:center;gap:6px}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 14px;min-height:44px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.num{min-width:26px;text-align:center;font-weight:650}
+#wrap{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#st{padding:9px 14px;border-top:1px solid var(--line);color:var(--mut);font-size:15px;display:flex;gap:14px;flex-wrap:wrap}
+#st b{color:var(--fg)}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:15px;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90%;text-align:center}
+#msg.show{opacity:1}
+#end{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+#end.show{display:flex}
+#end div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;text-align:center;max-width:320px}
+#end h2{margin:0 0 6px;font-size:20px}
+#big{font-size:44px;font-weight:700;margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Тренажёр руки</h1>
+  <div class="grp"><button id="mn" aria-label="Меньше точек">−</button><span class="num" id="n">6</span><button id="pl" aria-label="Больше точек">+</button><span style="color:var(--mut)">точек</span></div>
+  <div class="grp"><button id="m1" class="on">Обычный</button><button id="m2">На скорость</button><button id="tm" style="display:none">60 с</button></div>
+  <div class="grp"><button id="hint" class="on">Подсказка</button><button id="undo">Отменить</button><button id="new" class="p">Новый раунд</button></div>
+</header>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="msg"></div>
+  <div id="end"><div><h2 id="endh">Раунд завершён</h2><div id="big">0%</div><div id="sub" style="color:var(--mut);margin-bottom:14px"></div><button class="p" id="again">Ещё раунд</button></div></div>
+</div>
+<div id="st"><span id="tmw" style="display:none">Время: <b id="s5">60</b> · Очки: <b id="s6">0</b></span><span><span id="l1">Отрезок:</span> <b id="s1">1 из 5</b></span><span>Последний: <b id="s2">—</b></span><span>Среднее: <b id="s3">—</b></span><span>Рекорд раунда: <b id="s4">—</b></span></div>
+<script>
+(function(){
+var cv=document.getElementById('c'),ctx=cv.getContext('2d'),wrap=document.getElementById('wrap');
+var W=0,H=0,pts=[],idx=0,strokes=[],cur=null,pid=null,n=6,hint=true,R=20,best=null,msgT;
+var mode=0,T=60,left=60,tick=null,running=false,over=false,total=0,lines=0,sumS=0,lastS=null,bestS=null;
+var $=function(i){return document.getElementById(i)};
+try{var b=localStorage.getItem('hand-best');if(b)best=+b;var bs=localStorage.getItem('hand-bests');if(bs)bestS=+bs;var sn=+localStorage.getItem('hand-n');if(sn>=3&&sn<=12)n=sn}catch(e){}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function P(i){return{x:pts[i].x*W,y:pts[i].y*H}}
+function gen(){
+  var m=48,minD=Math.min(W,H)*0.24,out=[],t=0;
+  while(out.length<n&&t<4000){t++;
+    var p={x:m+Math.random()*(W-2*m),y:m+Math.random()*(H-2*m)},k=t>1500?0.45:t>600?0.7:1;
+    if(out.every(function(q){return Math.hypot(q.x-p.x,q.y-p.y)>minD*k}))out.push(p);
+  }
+  pts=out.map(function(p){return{x:p.x/W,y:p.y/H}});
+}
+function resize(){
+  var r=wrap.getBoundingClientRect(),d=window.devicePixelRatio||1,first=!W;
+  W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+  if(first||!pts.length)newRound();else draw();
+}
+function newRound(){
+  strokes=[];idx=0;cur=null;pid=null;resetSpeed();gen();n=pts.length;$('n').textContent=n;
+  $('end').classList.remove('show');stats();draw();
+}
+function avg(){return strokes.length?Math.round(strokes.reduce(function(a,s){return a+s.score},0)/strokes.length):null}
+function stats(){
+  var sp=mode===1,last=sp?lastS:(strokes.length?strokes[strokes.length-1].score:null),a=sp?(lines?Math.round(sumS/lines):null):avg();
+  $('l1').textContent=sp?'Линий:':'Отрезок:';$('s1').textContent=sp?lines:Math.min(idx+1,n-1)+' из '+(n-1);
+  $('s2').textContent=last==null?'—':last+'%';
+  $('s3').textContent=a==null?'—':a+'%';
+  var bb=sp?bestS:best;$('s4').textContent=bb==null?'—':sp?bb:bb+'%';$('s5').textContent=Math.ceil(left);$('s6').textContent=total;
+}
+function say(t){var m=$('msg');m.textContent=t;m.classList.add('show');clearTimeout(msgT);msgT=setTimeout(function(){m.classList.remove('show')},1800)}
+function col(s){return s>=80?css('--ok'):s>=60?css('--mid'):css('--bad')}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  var ink=css('--ink'),mut=css('--mut'),acc=css('--acc');
+  ctx.lineCap='round';ctx.lineJoin='round';
+  strokes.forEach(function(s){
+    ctx.setLineDash([6,7]);ctx.strokeStyle=mut;ctx.globalAlpha=.55;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(s.A.x,s.A.y);ctx.lineTo(s.B.x,s.B.y);ctx.stroke();
+    ctx.setLineDash([]);ctx.globalAlpha=1;ctx.strokeStyle=col(s.score);ctx.lineWidth=3;line(s.p);
+  });
+  if(hint&&idx<n-1){
+    var A=P(idx),B=P(idx+1);
+    ctx.setLineDash([4,9]);ctx.strokeStyle=acc;ctx.globalAlpha=.5;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  }
+  if(cur){ctx.strokeStyle=ink;ctx.lineWidth=3;line(cur)}
+  ctx.font='600 14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  pts.forEach(function(_,i){
+    var p=P(i),active=i===idx&&idx<n-1,target=i===idx+1&&idx<n-1;
+    ctx.beginPath();ctx.arc(p.x,p.y,active||target?R*0.75:R*0.55,0,7);
+    ctx.fillStyle=active?acc:css('--card');ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle=active||target?acc:mut;ctx.stroke();
+    if(active||target){ctx.beginPath();ctx.arc(p.x,p.y,R*1.2,0,7);ctx.globalAlpha=.35;ctx.stroke();ctx.globalAlpha=1}
+    ctx.fillStyle=active?'#fff':css('--fg');ctx.fillText(i+1,p.x,p.y+.5);
+  });
+}
+function line(a){if(a.length<2)return;ctx.beginPath();ctx.moveTo(a[0].x,a[0].y);for(var i=1;i<a.length;i++)ctx.lineTo(a[i].x,a[i].y);ctx.stroke()}
+function pos(e){var r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+function score(a,A,B){
+  var L=Math.hypot(B.x-A.x,B.y-A.y),dx=(B.x-A.x)/L,dy=(B.y-A.y)/L,sum=0;
+  a.forEach(function(p){sum+=Math.abs((p.x-A.x)*dy-(p.y-A.y)*dx)});
+  var dev=sum/a.length,straight=1-Math.min(1,dev/(0.06*L));
+  var dA=Math.hypot(a[0].x-A.x,a[0].y-A.y),dB=Math.hypot(a[a.length-1].x-B.x,a[a.length-1].y-B.y);
+  var ends=1-Math.min(1,(dA+dB)/(R*4));
+  return Math.round(100*(0.7*straight+0.3*ends));
+}
+cv.addEventListener('pointerdown',function(e){
+  if(pid!==null||idx>=n-1||over)return;
+  e.preventDefault();
+  var p=pos(e),A=P(idx);
+  if(Math.hypot(p.x-A.x,p.y-A.y)>R*2.4){say('Начните с подсвеченной точки');return}
+  pid=e.pointerId;try{cv.setPointerCapture(pid)}catch(_){}
+  cur=[p];if(mode===1&&!running&&!over)startTimer();draw();
+});
+cv.addEventListener('pointermove',function(e){
+  if(e.pointerId!==pid||!cur)return;
+  e.preventDefault();
+  var ev=e.getCoalescedEvents?e.getCoalescedEvents():[];
+  if(!ev.length)ev=[e];
+  ev.forEach(function(x){cur.push(pos(x))});draw();
+});
+function up(e){
+  if(e.pointerId!==pid)return;
+  pid=null;var a=cur;cur=null;
+  if(!a||a.length<3){draw();return}
+  var A=P(idx),B=P(idx+1),end=a[a.length-1];
+  if(Math.hypot(end.x-B.x,end.y-B.y)>R*2.6){say('Дотяните линию до следующей точки');draw();return}
+  var s=score(a,A,B);
+  strokes.push({p:a,score:s,A:A,B:B});idx++;
+  if(mode===1){lines++;sumS+=s;lastS=s;total+=Math.round(s*s/100)}
+  say(mode===1?'+'+Math.round(s*s/100):s+'%'+(s>=85?' — отлично':s>=65?' — хорошо':' — потренируйтесь ещё'));
+  stats();draw();
+  if(idx>=n-1){if(mode===1)nextChain();else finish();}
+}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){if(e.pointerId===pid){pid=null;cur=null;draw()}});
+cv.addEventListener('contextmenu',function(e){e.preventDefault()});
+function finish(){
+  var a=avg(),nb=best==null||a>best;
+  if(nb){best=a;try{localStorage.setItem('hand-best',a)}catch(e){}}
+  $('endh').textContent='Раунд завершён';$('big').textContent=a+'%';
+  $('sub').textContent=nb?'Новый рекорд!':'Рекорд: '+best+'%';
+  stats();setTimeout(function(){$('end').classList.add('show')},350);
+}
+$('new').onclick=newRound;$('again').onclick=newRound;
+function resetSpeed(){clearInterval(tick);tick=null;running=false;over=false;left=T;total=0;lines=0;sumS=0;lastS=null}
+function startTimer(){running=true;var t0=Date.now();tick=setInterval(function(){left=Math.max(0,T-(Date.now()-t0)/1000);stats();if(left<=0)endSpeed()},100)}
+function nextChain(){strokes=[];idx=0;gen();n=pts.length;stats();draw()}
+function endSpeed(){
+  clearInterval(tick);tick=null;running=false;over=true;pid=null;cur=null;
+  var nb=bestS==null||total>bestS;
+  if(nb){bestS=total;try{localStorage.setItem('hand-bests',total)}catch(e){}}
+  $('endh').textContent='Время вышло';$('big').textContent=total;
+  $('sub').textContent='Линий: '+lines+' · точность '+(lines?Math.round(sumS/lines):0)+'%'+(nb?' · новый рекорд!':' · рекорд: '+bestS);
+  stats();draw();$('end').classList.add('show');
+}
+function setMode(m){mode=m;$('m1').classList.toggle('on',!m);$('m2').classList.toggle('on',!!m);$('tm').style.display=m?'':'none';$('tmw').style.display=m?'':'none';$('undo').style.display=m?'none':'';newRound()}
+$('m1').onclick=function(){setMode(0)};$('m2').onclick=function(){setMode(1)};
+$('tm').onclick=function(){T=T===60?90:T===90?30:60;this.textContent=T+' с';newRound()};
+$('undo').onclick=function(){
+  if(!strokes.length)return;strokes.pop();idx--;$('end').classList.remove('show');stats();draw();
+};
+$('hint').onclick=function(){hint=!hint;this.classList.toggle('on',hint);draw()};
+function setN(d){n=Math.max(3,Math.min(12,n+d));try{localStorage.setItem('hand-n',n)}catch(e){}newRound()}
+$('mn').onclick=function(){setN(-1)};$('pl').onclick=function(){setN(1)};
+window.addEventListener('resize',resize);
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+resize();
+})();
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
+</body>
+</html>
